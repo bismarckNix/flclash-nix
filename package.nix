@@ -41,7 +41,7 @@
 }:
 
 let
-  version = "0.9.3";
+  version = "0.9.5";
 
   runtimeLibraries = [
     # GTK / Flutter
@@ -83,7 +83,7 @@ stdenvNoCC.mkDerivation {
 
   src = fetchurl {
     url = "https://github.com/chen08209/FlClash/releases/download/v${version}/FlClash-${version}-linux-amd64.deb";
-    hash = "sha256-QGQlQym7OcYonHQ+FuVyauVrWFPobZ+I4BReKvAyNRs=";
+    hash = "sha256-Ng/ujhLTQ00Znnc/o0lNBkaVu7a2bz0QvsUDAXMj/9g=";
   };
 
   nativeBuildInputs = [
