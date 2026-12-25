@@ -102,18 +102,24 @@ in
       };
     };
 
-    systemd.user.services.flclash = lib.mkIf cfg.autoStart {
-      description = "FLClash proxy client";
-      wantedBy = [ "graphical-session.target" ];
-      partOf = [ "graphical-session.target" ];
-      after = [ "graphical-session.target" ];
+    systemd.user.services.flclash = {
+      description = "FlClash";
 
-      unitConfig.ConditionUser = userName;
+      path = [ pkgs.glib.bin ];
+
+      wantedBy = [ "graphical-session.target" ];
+      after = [ "graphical-session.target" ];
+      partOf = [ "graphical-session.target" ];
+
+      unitConfig = {
+        Requisite = "graphical-session.target";
+      };
 
       serviceConfig = {
+        Type = "simple";
         ExecStart = "${package}/bin/flclash";
         Restart = "on-failure";
-        RestartSec = "3s";
+        RestartSec = 3;
       };
     };
   };
