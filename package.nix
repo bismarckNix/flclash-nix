@@ -7,6 +7,8 @@
   autoPatchelfHook,
   makeWrapper,
   jdk11,
+  perl,
+  gsettings-desktop-schemas,
 
   # GTK / Flutter
   gtk3,
@@ -44,6 +46,9 @@ let
   version = "0.9.7";
 
   runtimeLibraries = [
+    stdenv.cc.cc.lib
+    gsettings-desktop-schemas
+
     # GTK / Flutter
     gtk3
     glib
@@ -73,9 +78,10 @@ let
     # Graphics / audio
     libGL
     alsa-lib
-    stdenv.cc.cc.lib
     zlib
   ];
+
+  runtimeLibraryPath = lib.makeLibraryPath runtimeLibraries;
 in
 stdenvNoCC.mkDerivation {
   pname = "flclash";
@@ -91,6 +97,7 @@ stdenvNoCC.mkDerivation {
     autoPatchelfHook
     makeWrapper
     stdenv.cc
+    perl
   ];
 
   buildInputs = runtimeLibraries;
@@ -104,6 +111,7 @@ stdenvNoCC.mkDerivation {
   dontUnpack = true;
   dontStrip = true;
   dontAutoPatchelf = true;
+  dontPatchELF = true;
 
   installPhase = ''
     runHook preInstall
@@ -143,28 +151,65 @@ stdenvNoCC.mkDerivation {
       addAutoPatchelfSearchPath "$appDir/lib"
     fi
 
-    coreBackup="$TMPDIR/FlClashCore"
-    mv "$core" "$coreBackup"
-
-    # Find the JVM library required by libdartjni.so.
+    # Include the JVM library required by libdartjni.so.
     addAutoPatchelfSearchPath "${jdk11.home}/lib/server"
 
+    upstreamCoreHash="$(sha256sum "$core" | cut -d' ' -f1)"
+    echo "Original Core SHA-256: $upstreamCoreHash"
+
     if ! autoPatchelf -- "$appDir"; then
-      mv "$coreBackup" "$core"
       echo "autoPatchelf failed. Check missing dependencies above." >&2
       exit 1
     fi
 
-    mv "$coreBackup" "$core"
+    # Core's RPATH/RUNPATH changes its SHA-256. Update the embedded
+    # expected hash in the helper and application manifest.
+    newCoreHash="$(sha256sum "$core" | cut -d' ' -f1)"
+    echo "Patched Core SHA-256: $newCoreHash"
 
-    makeWrapper "$out/opt/FlClash/FlClash" "$out/bin/flclash" \
-      --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath [
-        stdenv.cc.cc.lib
-      ]}"
+    for file in "$helper" "$appDir/manifest.json"; do
+      if ! grep -aq "$upstreamCoreHash" "$file"; then
+        echo "Expected upstream Core hash not found in $file" >&2
+        exit 1
+      fi
+
+      perl -0777 -pi -e \
+        "s/\\Q$upstreamCoreHash\\E/$newCoreHash/g" "$file"
+
+      if grep -aq "$upstreamCoreHash" "$file"; then
+        echo "Old Core hash still present in $file" >&2
+        exit 1
+      fi
+
+      if ! grep -aq "$newCoreHash" "$file"; then
+        echo "Failed to update Core hash in $file" >&2
+        exit 1
+      fi
+    done
+
+    finalCoreHash=$(sha256sum "$core")
+    echo "Final Core SHA-256: $finalCoreHash"
+
+    echo "Final helper hash verification:"
+    if grep -aqF "$newCoreHash" "$helper"; then
+      echo "PASS: helper contains patched Core hash"
+    else
+      echo "FAIL: helper does not contain patched Core hash"
+      exit 1
+    fi
+
+    echo "Final manifest hash verification:"
+    if grep -aqF "$newCoreHash" "$appDir/manifest.json"; then
+      echo "PASS: manifest contains patched Core hash"
+    else
+      echo "FAIL: manifest does not contain patched Core hash"
+      exit 1
+    fi
 
     makeWrapper "$gui" "$out/bin/flclash" \
-      --prefix LD_LIBRARY_PATH : "$appDir/lib:${lib.makeLibraryPath runtimeLibraries}" \
-      --prefix LD_PRELOAD : "$out/lib/libflclash-skia.so"
+      --prefix LD_LIBRARY_PATH : "$appDir/lib:${runtimeLibraryPath}" \
+      --prefix LD_PRELOAD : "$out/lib/libflclash-skia.so" \
+      --prefix XDG_DATA_DIRS : "${gsettings-desktop-schemas}/share/gsettings-schemas/${gsettings-desktop-schemas.name}"
 
     # Flutter compatibility shim to disable Impeller.
     mkdir -p "$out/lib"

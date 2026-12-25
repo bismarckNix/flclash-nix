@@ -16,6 +16,10 @@ let
     export FLCLASH_HELPER_OWNER_UID="$(${pkgs.coreutils}/bin/id -u ${escapedUser})"
     export FLCLASH_HELPER_OWNER_GID="$(${pkgs.coreutils}/bin/id -g ${escapedUser})"
 
+    export LD_LIBRARY_PATH="${package}/opt/FlClash/lib:${lib.makeLibraryPath [
+      pkgs.stdenv.cc.cc.lib
+    ]}"
+
     exec ${package}/opt/FlClash/FlClashHelperService
   '';
 in
@@ -71,6 +75,12 @@ in
       description = "FLClash privileged Mihomo helper";
       wantedBy = [ "multi-user.target" ];
       after = [ "local-fs.target" ];
+
+      environment = {
+        LD_LIBRARY_PATH = lib.makeLibraryPath [
+          pkgs.stdenv.cc.cc.lib
+        ];
+      };
 
       unitConfig = {
         StartLimitIntervalSec = "60s";
