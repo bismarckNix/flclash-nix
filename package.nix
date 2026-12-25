@@ -41,7 +41,7 @@
 }:
 
 let
-  version = "0.9.5";
+  version = "0.9.7";
 
   runtimeLibraries = [
     # GTK / Flutter
@@ -82,8 +82,8 @@ stdenvNoCC.mkDerivation {
   inherit version;
 
   src = fetchurl {
-    url = "https://github.com/chen08209/FlClash/releases/download/v${version}/FlClash-${version}-linux-amd64.deb";
-    hash = "sha256-Ng/ujhLTQ00Znnc/o0lNBkaVu7a2bz0QvsUDAXMj/9g=";
+    url = "https://github.com/concord-net/FlClash/releases/download/v${version}/FlClash-${version}-linux-amd64.deb";
+    hash = "sha256-5Kb0Dnf9TYZTyYZ1AS8ikGAuivc73g9uN1DGLedAqZk=";
   };
 
   nativeBuildInputs = [
@@ -156,6 +156,11 @@ stdenvNoCC.mkDerivation {
     fi
 
     mv "$coreBackup" "$core"
+
+    makeWrapper "$out/opt/FlClash/FlClash" "$out/bin/flclash" \
+      --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath [
+        stdenv.cc.cc.lib
+      ]}"
 
     makeWrapper "$gui" "$out/bin/flclash" \
       --prefix LD_LIBRARY_PATH : "$appDir/lib:${lib.makeLibraryPath runtimeLibraries}" \
